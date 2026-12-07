@@ -6,6 +6,7 @@
 #
 # v 1.0 Initial Release
 # v 2.0 Migrated to Code Template V 2.0 (a2m_ variables, log levels, KeyVault/Stored/Other authentication)
+# v 2.1 Bugfixes: paging loop uses the nextLink variable, app count goes to the log instead of the result
 #
 # Last Update: 07.12.2026
 # Code Template V 2.0
@@ -169,7 +170,8 @@ try {
         $GetAzureAppRegs_NextLink = $GetAzureAppRegs_Response."@odata.nextLink"
 
 
-        while ($SPNextLink -ne $null) {
+        # Fix v2.1: paging loop checked $SPNextLink (never set), so only the first page (100 apps) was returned
+        while ($GetAzureAppRegs_NextLink -ne $null) {
 
             $GetAzureAppRegs_Response = (Invoke-RestMethod -Uri $GetAzureAppRegs_NextLink -Headers $MSGRAPHAPI_headers -Method Get)
             $GetAzureAppRegs_NextLink = $GetAzureAppRegs_Response."@odata.nextLink"
@@ -177,7 +179,8 @@ try {
 
         }
 
-        $GetAzureAppRegs_result.count
+        # Fix v2.1: the count was written to the output stream and became part of the question result, log it instead
+        Write-au2matorLog -Type INFO -Text "Found Azure App Regs: $($GetAzureAppRegs_result.count)"
 
         $Return = $GetAzureAppRegs_result | Select-Object displayName, id, createdDateTime
 
