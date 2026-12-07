@@ -1,103 +1,142 @@
-#########
+﻿#########
 # au2mator PS Services
 # Type: PowerShell Question
 #
 # Title: Question-GetApplicationList
 #
+# v 1.0 Initial Release
+# v 2.0 Migrated to Code Template V 2.0 (a2m_ variables, log levels, KeyVault/Stored/Other authentication)
+#
+# Last Update: 07.12.2026
+# Code Template V 2.0
 #
 # URL: https://click.au2mator.com/QuestionPS/?utm_source=github&utm_medium=social&utm_campaign=Azure_AddOwnerAzureAppReg&utm_content=PS1
 # Github: https://github.com/au2mator/au2mator-PS-Templates
 #
 # PreReq: au2mator 4.5 or higher required
 #
-#
-#
-# au2mator is happy to support you with Automation! <br>
+# au2mator is happy to support you with your Automation
 # Contact us here: https://au2mator.com/premier-services/?utm_source=github&utm_medium=social&utm_campaign=Azure_AddOwnerAzureAppReg&utm_content=PS1
 #
 #################
-
-
 #region  InputParamaters
 param ($au2matorhook)
 $jsondata = $au2matorhook | ConvertFrom-Json
-
-
 #endregion  InputParamaters
 
-#region Variables
+#region BasicVariables
+#region BasicVariables_LogSettings
+[string]$a2m_LogPath = "C:\_SCOworkingDir\TFS\PS-Services\AZURE - Add Owner to Azure App Reg\Logs"
+[string]$a2m_LogfileName = "Question-GetApplicationList"
+[string]$a2m_LogLocation = "Local" #Azure, Hybrid, Local
+[string]$a2m_LogLevel = "DEBUG" #DEBUG, INFO, WARNING, ERROR
+[int]$a2m_LogDeleteAfterDays = 30
+#endregion BasicVariables_LogSettings
 
-#Environment
-[string]$CredentialStorePath = "C:\_SCOworkingDir\TFS\PS-Services\CredentialStore" #see for details: https://click.au2mator.com/PSCreds/?utm_source=github&utm_medium=social&utm_campaign=Azure_AddOwnerAzureAppReg&utm_content=PS1
+#region BasicVariables_Authentication
+# https://click.au2mator.com/PSCreds/?utm_source=github&utm_medium=social&utm_campaign=PS_Template&utm_content=PS1
+[string]$a2m_Authentication = "Stored" #KeyVault, Stored, Other
 
-[string]$LogPath = "C:\_SCOworkingDir\TFS\PS-Services\AZURE - Add Owner to Azure App Reg\Logs"
-[string]$LogfileName = "Question-GetApplicationList"
+### KeyVault Settings
+if ($a2m_Authentication -eq "KeyVault") {
+    $global:a2m_AZKeyVaultResponse = $null #do not Change
+    [string]$a2m_AZKeyVaultName = "AA-Prod-au2matorInternal" #your KeyVault Name
+    [string]$a2m_AZKeyVaultEnvironment = "Hybrid" #Hybrid, Cloud
+    [string]$a2m_AZKeyVaultEnvironmentHybrid = "AzureVM" #AzureArc, AzureVM
+}
 
-
-#endregion Variables
-
-
-
-#region CustomVariables
-
-
-$MSGraphAPICred_File = "MSGraphAPICred.xml"
-$MSGraphAPICred = Import-CliXml -Path (Get-ChildItem -Path $CredentialStorePath -Filter $MSGraphAPICred_File).FullName
-$MSGraphAPI_clientId = $MSGraphAPICred.clientId
-$MSGraphAPI_clientSecret = $MSGraphAPICred.clientSecret
-$MSGraphAPI_tenantID = $MSGraphAPICred.tenantID
-
-$MSGraphAPI_BaseURL = "https://graph.microsoft.com/v1.0"
-
-
-#endregion CustomVariables
-
-
-
+## Stored
+if ($a2m_Authentication -eq "Stored") {
+    [string]$a2m_CredentialStorePath = "C:\_SCOworkingDir\TFS\PS-Services\CredentialStore"
+}
+#endregion BasicVariables_Authentication
+#endregion BasicVariables
 
 
 #region Functions
 function Write-au2matorLog {
     [CmdletBinding()]
-    param
-    (
+    param (
         [ValidateSet('DEBUG', 'INFO', 'WARNING', 'ERROR')]
         [string]$Type,
         [string]$Text
     )
+    if ($a2m_LogLevel -eq "DEBUG" -and ($Type -eq "DEBUG" -or $Type -eq "INFO" -or $Type -eq "WARNING" -or $Type -eq "ERROR")) { $Logging = $true }
+    elseif ($a2m_LogLevel -eq "INFO" -and ($Type -eq "INFO" -or $Type -eq "WARNING" -or $Type -eq "ERROR")) { $Logging = $true }
+    elseif ($a2m_LogLevel -eq "WARNING" -and ($Type -eq "WARNING" -or $Type -eq "ERROR")) { $Logging = $true }
+    elseif ($a2m_LogLevel -eq "ERROR" -and $Type -eq "ERROR") { $Logging = $true }
+    else { $Logging = $false }
 
-    # Set logging path
-    if (!(Test-Path -Path $logPath)) {
-        try {
-            $null = New-Item -Path $logPath -ItemType Directory
-            Write-Verbose ("Path: ""{0}"" was created." -f $logPath)
+    if ($Logging) {
+        if ($a2m_LogLocation -eq "Local" -or $a2m_LogLocation -eq "Hybrid") {
+            if (!(Test-Path -Path $a2m_LogPath)) { try { $null = New-Item -Path $a2m_LogPath -ItemType Directory } catch { } }
+            [string]$logFile = '{0}\{1}_{2}.log' -f $a2m_LogPath, $(Get-Date -Format 'yyyyMMdd'), $a2m_LogfileName
+            Out-File -FilePath $logFile -Append -InputObject ('{0}: <{1}> {2}' -f $(Get-Date -Format dd.MM.yyyy-HH:mm:ss), $Type, $Text) -Encoding utf8
         }
-        catch {
-            Write-Verbose ("Path: ""{0}"" couldn't be created." -f $logPath)
+        if ($a2m_LogLocation -eq "Hybrid" -or $a2m_LogLocation -eq "Azure") {
+            $logEntry = '{0}: <{1}> {2}' -f $(Get-Date -Format yyyyMMdd_HHmmss), $Type, $Text
+            switch ($Type) {
+                INFO { Write-Verbose $logEntry }; WARNING { Write-Warning $logEntry }
+                ERROR { Write-Error $logEntry }; DEBUG { Write-Verbose $logEntry }
+                Default { Write-Verbose $logEntry }
+            }
         }
     }
-    else {
-        Write-Verbose ("Path: ""{0}"" already exists." -f $logPath)
-    }
-    [string]$logFile = '{0}\{1}_{2}.log' -f $logPath, $(Get-Date -Format 'yyyyMMdd'), $LogfileName
-    $logEntry = '{0}: <{1}> <{2}> <{3}> {4}' -f $(Get-Date -Format dd.MM.yyyy-HH:mm:ss), $Type, $RequestId, $Service, $Text
-    Add-Content -Path $logFile -Value $logEntry
 }
 
+function Get-AZKeyVaultSecret {
+    param ([string]$SecretName)
+    $ResourceURL = "https://vault.azure.net/&api-version=2021-02-01"
+    if ($null -eq $global:a2m_AZKeyVaultResponse) {
+        if ($a2m_AZKeyVaultEnvironment -eq "Hybrid") {
+            if ($a2m_AZKeyVaultEnvironmentHybrid -eq "AzureArc") {
+                $endpoint = "http://localhost:40342/metadata/identity/oauth2/token?resource=$ResourceURL"
+                try { Invoke-WebRequest -Method GET -Uri $endpoint -Headers @{Metadata = 'True' } -UseBasicParsing }
+                catch { $wwwAuthHeader = $_.Exception.Response.Headers["WWW-Authenticate"] }
+                if ($wwwAuthHeader -match "Basic realm=.+") { $secretFile = ($wwwAuthHeader -split "Basic realm=")[1] }
+                $secret = cat -Raw $secretFile
+                $global:a2m_AZKeyVaultResponse = [System.Text.Encoding]::Default.GetString((Invoke-WebRequest -Method GET -Uri $endpoint -Headers @{Metadata = 'True'; Authorization = "Basic $secret" } -UseBasicParsing).RawContentStream.ToArray()) | ConvertFrom-Json
+            }
+            elseif ($a2m_AZKeyVaultEnvironmentHybrid -eq "AzureVM") {
+                $endpoint = "http://169.254.169.254/metadata/identity/oauth2/token?resource=$ResourceURL"
+                $global:a2m_AZKeyVaultResponse = [System.Text.Encoding]::Default.GetString((Invoke-WebRequest -Method GET -Uri $endpoint -Headers @{Metadata = 'True' } -UseBasicParsing).RawContentStream.ToArray()) | ConvertFrom-Json
+            }
+        }
+        else {
+            $global:a2m_AZKeyVaultResponse = [System.Text.Encoding]::Default.GetString((Invoke-WebRequest -UseBasicParsing -Uri "$($env:IDENTITY_ENDPOINT)?resource=$resourceURL" -Method 'GET' -Headers @{'X-IDENTITY-HEADER' = "$env:IDENTITY_HEADER"; 'Metadata' = 'True' }).RawContentStream.ToArray()) | ConvertFrom-Json
+        }
+    }
+    $token = $global:a2m_AZKeyVaultResponse.access_token
+    $Return = Invoke-RestMethod -Uri "https://$($a2m_AZKeyVaultName).vault.azure.net/secrets/$($SecretName)?api-version=7.4" -Method GET -Headers @{Authorization = "Bearer $($token)" }
+    return $return.value
+}
 #endregion Functions
 
 
+#region CustomVariables
+## MS Graph API App Registration
+$MSGraphAPI_BaseURL = "https://graph.microsoft.com/v1.0"
 
-#region CustomFunctions
+if ($a2m_Authentication -eq "KeyVault") {
+    $MSGraphAPI_clientId = Get-AZKeyVaultSecret -SecretName "MSGraphAPI-clientID" #Change with your KeyVault Secret
+    $MSGraphAPI_clientSecret = Get-AZKeyVaultSecret -SecretName "MSGraphAPI-clientSecret" #Change with your KeyVault Secret
+    $MSGraphAPI_tenantID = Get-AZKeyVaultSecret -SecretName "MSGraphAPI-tenantID" #Change with your KeyVault Secret
+}
 
-#
-#
-#
-#
+if ($a2m_Authentication -eq "Stored") {
+    $MSGraphAPICred_File = "MSGraphAPICred.xml"
+    $MSGraphAPICred = Import-CliXml -Path (Get-ChildItem -Path $a2m_CredentialStorePath -Filter $MSGraphAPICred_File).FullName
+    $MSGraphAPI_clientId = $MSGraphAPICred.clientId
+    $MSGraphAPI_clientSecret = $MSGraphAPICred.clientSecret
+    $MSGraphAPI_tenantID = $MSGraphAPICred.tenantID
+}
 
-
-#endregion CustomFunctions
-
+if ($a2m_Authentication -eq "Other") {
+    $MSGraphAPI_clientId = Get-AutomationVariable -Name "MSGraphAPI-clientID" #Change with your Automation Variable
+    $MSGraphAPI_clientSecret = Get-AutomationVariable -Name "MSGraphAPI-clientSecret" #Change with your Automation Variable
+    $MSGraphAPI_tenantID = Get-AutomationVariable -Name "MSGraphAPI-tenantID" #Change with your Automation Variable
+}
+#endregion CustomVariables
 
 #region Script
 Write-au2matorLog -Type INFO -Text "Start Script"
@@ -105,20 +144,20 @@ Write-au2matorLog -Type INFO -Text "Start Script"
 try {
     Write-au2matorLog -Type INFO -Text "TRY to authenticate with MS GRAPH API"
     #Auth MS Graph API and Get Header
-    $MSGRAPHAPI_tokenBody = @{  
-        Grant_Type    = "client_credentials"  
-        Scope         = "https://graph.microsoft.com/.default"  
-        Client_Id     = $MSGRAPHAPI_clientID  
-        Client_Secret = $MSGRAPHAPI_Clientsecret  
-    }   
-    $MSGRAPHAPI_tokenResponse = Invoke-RestMethod -Uri "https://login.microsoftonline.com/$MSGRAPHAPI_tenantId/oauth2/v2.0/token" -Method POST -Body $MSGRAPHAPI_tokenBody  
+    $MSGRAPHAPI_tokenBody = @{
+        Grant_Type    = "client_credentials"
+        Scope         = "https://graph.microsoft.com/.default"
+        Client_Id     = $MSGRAPHAPI_clientID
+        Client_Secret = $MSGRAPHAPI_Clientsecret
+    }
+    $MSGRAPHAPI_tokenResponse = Invoke-RestMethod -Uri "https://login.microsoftonline.com/$MSGRAPHAPI_tenantId/oauth2/v2.0/token" -Method POST -Body $MSGRAPHAPI_tokenBody
     $MSGRAPHAPI_headers = @{
         "Authorization" = "Bearer $($MSGRAPHAPI_tokenResponse.access_token)"
         "Content-type"  = "application/json"
     }
 
     Write-au2matorLog -Type INFO -Text "Received our Bearer Token and built the Header"
-    
+
     try {
         Write-au2matorLog -Type INFO -Text "TRY to get all Azure App Regs"
 
@@ -126,7 +165,7 @@ try {
         $GetAzureAppRegs_Uri = "$MSGRAPHAPI_BaseURL/applications"
         $GetAzureAppRegs_Response = Invoke-RestMethod -Uri $GetAzureAppRegs_Uri -Headers $MSGRAPHAPI_headers -Method Get
 
-        $GetAzureAppRegs_result = $GetAzureAppRegs_Response.value 
+        $GetAzureAppRegs_result = $GetAzureAppRegs_Response.value
         $GetAzureAppRegs_NextLink = $GetAzureAppRegs_Response."@odata.nextLink"
 
 
@@ -141,32 +180,24 @@ try {
         $GetAzureAppRegs_result.count
 
         $Return = $GetAzureAppRegs_result | Select-Object displayName, id, createdDateTime
-        
+
     }
     catch {
         Write-au2matorLog -Type ERROR -Text "Error to get Azure App Regs"
         Write-au2matorLog -Type ERROR -Text $Error
-    
-        $au2matorReturn = "Error to get Azure App Regs, Error: $Error"
-        $TeamsReturn = "Error to get Azure App Regs" #No Special Characters allowed
-        $AdditionalHTML = "Error to get Azure App Regs
-        <br>
-        Error: $Error
-            "
-        $Status = "ERROR"
+
+        $a2m_au2matorReturn = "Error to get Azure App Regs, Error: $($_.Exception.Message)"
+        $a2m_AdditionalHTML = "Error to get Azure App Regs<br>Error: $($_.Exception.Message)"
+        $a2m_Status = "ERROR"
     }
 }
 catch {
     Write-au2matorLog -Type ERROR -Text "Failed to authenticate with MS GRAPH API"
     Write-au2matorLog -Type ERROR -Text $Error
 
-    $au2matorReturn = "Failed to authenticate with MS GRAPH API, Error: $Error"
-    $TeamsReturn = "Failed to authenticate with MS GRAPH API" #No Special Characters allowed
-    $AdditionalHTML = "Failed to authenticate with MS GRAPH API
-    <br>
-    Error: $Error
-        "
-    $Status = "ERROR"
+    $a2m_au2matorReturn = "Failed to authenticate with MS GRAPH API, Error: $($_.Exception.Message)"
+    $a2m_AdditionalHTML = "Failed to authenticate with MS GRAPH API<br>Error: $($_.Exception.Message)"
+    $a2m_Status = "ERROR"
 }
 
 #endregion Script
